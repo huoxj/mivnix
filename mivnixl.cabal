@@ -20,6 +20,7 @@ library
                     , containers
                     , text
                     , parsec
+                    , mtl
                     , directory
                     , filepath
     default-language: GHC2021

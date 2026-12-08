@@ -1,17 +1,19 @@
-# hello.mnx -- segment 1 sample.
-# No laziness, no types, no merge yet. Just records and let.
+# hello.mnx -- segment 2 sample.
+# `base` is used before it is defined; `very_lazy` is used by both plugins.
+# With eager evaluation this file could not work at all.
 
 let
   base = {
     repo = "akinsho/bufferline.nvim",
-    event = "VeryLazy",
-  }
+    event = very_lazy,
+  };
+  very_lazy = "VeryLazy";
 in
 {
   bufferline = base,
   neo-tree = {
     repo = "nvim-neo-tree/neo-tree.nvim",
-    event = "VeryLazy",
+    event = very_lazy,
     opts = {
       close_if_last_window = true,
       window = { width = 30 },

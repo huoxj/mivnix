@@ -56,10 +56,12 @@ pExpr = pLet <|> pMerge
 pLet :: Parser Expr
 pLet = do
   try (keyword "let")
-  bs <- pBind `sepBy1` tok (void (oneOf ";,"))
-  _ <- optional (tok (void (oneOf ";,")))
+  bs <- pBind `sepEndBy1` sepTok
   keyword "in"
   ELet bs <$> pExpr
+
+sepTok :: Parser ()
+sepTok = tok (void (oneOf ";,"))
 
 pBind :: Parser (Text, Expr)
 pBind = do
@@ -85,7 +87,7 @@ pAtom = pRecord <|> pList <|> pParen <|> pText <|> pInt <|> pBool <|> pFn <|> (E
 pRecord :: Parser Expr
 pRecord = do
   symbol "{"
-  fs <- many (try (pField <* optional (tok (void (oneOf ",;"))) <* ws))
+  fs <- pField `sepEndBy` sepTok
   symbol "}"
   pure (ERecord fs)
   where
@@ -101,8 +103,7 @@ pFieldName = pStringLit <|> ident
 pList :: Parser Expr
 pList = do
   symbol "["
-  es <- pExpr `sepBy` tok (void (char ','))
-  _ <- optional (tok (void (char ',')))
+  es <- pExpr `sepEndBy` tok (void (char ','))
   symbol "]"
   pure (EList es)
 
