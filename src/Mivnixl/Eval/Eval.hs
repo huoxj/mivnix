@@ -13,6 +13,7 @@ module Mivnixl.Eval.Eval
 import qualified Data.Map.Strict as M
 import Data.Text (Text)
 import qualified Data.Text as T
+import Control.Monad (foldM)
 
 import Mivnixl.Eval.Value
 import Mivnixl.Syntax.Expr
@@ -31,22 +32,21 @@ eval env expr = case expr of
   EBool b -> Right (VBool b)
   EList es -> VList <$> traverse (eval env) es
 
-  -- ------------------------------------------------------------------ TODO 1
-  -- A record is a field name + a value for each field.
-  ERecord fields -> todo "ERecord"
+  ERecord fields -> VRecord <$> traverse (evalField env) fields
+    where
+      evalField env (name, e) = (name,) <$> eval env e
 
-  -- ------------------------------------------------------------------ TODO 2
-  -- Look the name up in @env@. If it is missing, give an error message that
-  -- mentions the name. (In segment 3 you will want this message to say where
-  -- in the file it happened; for now a plain message is enough.)
-  EVar name -> todo "EVar"
+  EVar name -> case M.lookup name env of
+    Just v -> Right v
+    Nothing -> Left ("variable not in scope: " <> name)
 
-  -- ------------------------------------------------------------------ TODO 3
-  -- @let a = 1; b = a + 1 in body@ : evaluate each binding in turn, adding it
-  -- to the environment, then evaluate the body. Non-recursive for now.
-  -- Hint: 'foldl' over the bindings, threading an 'Either Text Env'.
-  -- Hint: 'M.insert'.
-  ELet binds body -> todo "ELet"
+  ELet binds body -> do
+    env' <- foldM addBinding env binds
+    eval env' body
+    where
+      addBinding env (name, e) = do
+        v <- eval env e
+        Right(M.insert name v env)
 
   -- Not yet: these are segments 2 (nothing), 4, 7.
   EFn _ _ -> notYet "functions"
