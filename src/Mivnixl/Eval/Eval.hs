@@ -69,18 +69,22 @@ force t = do
   case M.findWithDefault Pending (thunkId t) cs of
     Done v -> pure v
     InProgress -> failEval ("infinite loop while evaluating " <> thunkName t)
-    -- ------------------------------------------------------------------ TODO
-    -- You are standing at the moment where laziness actually happens.
-    --
-    --  1. mark this thunk InProgress and push it on the stack
-    --     (hint: 'modify'', 'cells', 'stack')
-    --  2. evaluate its body: 'eval (thunkEnv t) (thunkExpr t)'
-    --  3. remember the result: mark it 'Done' and pop the stack
-    --  4. return it
-    --
-    -- Why step 1 first? Because the body may demand this very thunk again,
-    -- and that is the only way we can notice a loop.
-    Pending -> todo "force: the Pending case"
+    Pending -> do
+      --  1. mark this thunk InProgress and push it on the stack
+      --     (hint: 'modify'', 'cells', 'stack')
+      modify' (\s -> s {
+        cells = M.insert (thunkId t) InProgress (cells s),
+        stack = thunkId t : stack s
+      })
+      --  2. evaluate its body: 'eval (thunkEnv t) (thunkExpr t)'
+      v <- eval (thunkEnv t) (thunkExpr t)
+      --  3. remember the result: mark it 'Done' and pop the stack
+      modify' (\s -> s {
+        cells = M.insert (thunkId t) (Done v) (cells s),
+        stack = drop 1 (stack s)
+      })
+      --  4. return it
+      pure v
 
 -- --------------------------------------------------------------- evaluation
 
