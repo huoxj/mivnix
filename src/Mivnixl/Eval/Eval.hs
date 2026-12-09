@@ -17,9 +17,11 @@ module Mivnixl.Eval.Eval
 import Control.Monad.State.Strict
 import qualified Data.Map.Strict as M
 import Data.Text (Text)
+import qualified Data.Text as T
 
 import Mivnixl.Eval.Value
 import Mivnixl.Syntax.Expr
+import Mivnixl.Syntax.Source
 
 -- | An environment maps names to thunks, not to values. That single change is
 -- the whole trick: binding something never evaluates it.
@@ -28,6 +30,7 @@ type Env = M.Map Text Thunk
 data Thunk = Thunk
   { thunkId :: Int
   , thunkName :: Text
+  , thunkSpan :: Span
   , thunkEnv :: Env
   , thunkExpr :: Expr
   }
@@ -37,7 +40,7 @@ data Cell = Pending | InProgress | Done Value
 data EvalState = EvalState
   { nextId :: !Int
   , cells :: M.Map Int Cell
-  , stack :: [Int] -- thunks currently being forced, innermost first
+  , stack :: [Thunk] -- thunks currently being forced, innermost first
   }
 
 type Eval = StateT EvalState (Either Text)
@@ -59,7 +62,10 @@ freshId = state (\s -> (nextId s, s {nextId = nextId s + 1}))
 bindRec :: Env -> [(Text, Expr)] -> Eval Env
 bindRec outer binds = do
   ids <- traverse (const freshId) binds
-  let env' = M.union (M.fromList [(nm, Thunk i nm env' e) | ((nm, e), i) <- zip binds ids]) outer
+  let env' =
+        M.union
+          (M.fromList [(nm, Thunk i nm (exprSpan e) env' e) | ((nm, e), i) <- zip binds ids])
+          outer
   pure env'
 
 -- | Demand the value of a thunk.
@@ -68,28 +74,59 @@ force t = do
   cs <- gets cells
   case M.findWithDefault Pending (thunkId t) cs of
     Done v -> pure v
-    InProgress -> failEval ("infinite loop while evaluating " <> thunkName t)
+    InProgress -> cycleError t
     Pending -> do
-      --  1. mark this thunk InProgress and push it on the stack
-      --     (hint: 'modify'', 'cells', 'stack')
-      modify' (\s -> s {
-        cells = M.insert (thunkId t) InProgress (cells s),
-        stack = thunkId t : stack s
-      })
-      --  2. evaluate its body: 'eval (thunkEnv t) (thunkExpr t)'
+      modify' $ \s ->
+        s
+          { cells = M.insert (thunkId t) InProgress (cells s)
+          , stack = t : stack s
+          }
       v <- eval (thunkEnv t) (thunkExpr t)
-      --  3. remember the result: mark it 'Done' and pop the stack
-      modify' (\s -> s {
-        cells = M.insert (thunkId t) (Done v) (cells s),
-        stack = drop 1 (stack s)
-      })
-      --  4. return it
+      modify' $ \s ->
+        s
+          { cells = M.insert (thunkId t) (Done v) (cells s)
+          , stack = drop 1 (stack s)
+          }
       pure v
+
+-- | We hit a thunk that is already being forced. The stack holds everyone who
+-- is currently waiting, innermost first, so the loop is that stack from the top
+-- down to this thunk.
+--
+-- ---------------------------------------------------------------------- TODO
+-- Write the two lines that dig the loop out of the stack and report it.
+--
+--   * 't' is the thunk we just met again; it is still on the stack.
+--   * 'gets stack' gives you @[innermost, ..., outermost]@, so the loop
+--     members are the ones *above* 't' in that list (they were pushed after
+--     it), plus 't' itself at both ends.
+--   * 'renderCycle' (below) takes the list of thunks in loop order and
+--     formats it; it wants the loop to start at 't'.
+--
+-- Expect:
+--
+-- > error: circular reference
+-- >   a (line 3) -> b (line 4) -> c (line 5) -> a
+cycleError :: Thunk -> Eval Value
+cycleError _t = todo "cycleError: dig the loop out of the stack"
+
+todo :: Text -> Eval a
+todo w = failEval ("TODO (you): " <> w)
+
+renderCycle :: [Thunk] -> Text
+renderCycle ring =
+  "circular reference\n  "
+    <> T.intercalate " -> " (map labelled ring <> closing)
+  where
+    closing = case ring of
+      (t : _) -> [thunkName t]
+      [] -> []
+    labelled t = thunkName t <> " (line " <> T.pack (show (lineOf (thunkSpan t))) <> ")"
 
 -- --------------------------------------------------------------- evaluation
 
 eval :: Env -> Expr -> Eval Value
-eval env expr = case expr of
+eval env (Expr sp kind) = case kind of
 
   EText t -> pure (VText t)
   EInt i -> pure (VInt i)
@@ -106,7 +143,7 @@ eval env expr = case expr of
     VRecord <$> traverse (\(nm, _) -> (nm,) <$> force (env' M.! nm)) fields
 
   EVar nm -> case M.lookup nm env of
-    Nothing -> failEval ("variable not in scope: " <> nm)
+    Nothing -> failEval (atSpan sp ("variable not in scope: " <> nm))
     Just t -> force t
 
   ELet binds body -> bindRec env binds >>= \env' -> eval env' body
@@ -118,6 +155,3 @@ eval env expr = case expr of
 
 notYet :: Text -> Eval a
 notYet w = failEval ("not implemented yet: " <> w <> " (coming in a later segment)")
-
-todo :: Text -> Eval a
-todo w = failEval ("TODO (you): " <> w)

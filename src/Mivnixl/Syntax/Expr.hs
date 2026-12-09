@@ -1,12 +1,20 @@
--- | The syntax tree. You are not meant to read this file; it is plumbing.
--- One constructor per syntactic form that exists in the language.
+-- | The syntax tree. Every node carries where it came from.
 module Mivnixl.Syntax.Expr
   ( Expr (..)
+  , ExprKind (..)
   ) where
 
 import Data.Text (Text)
 
-data Expr
+import Mivnixl.Syntax.Source (Span)
+
+data Expr = Expr
+  { exprSpan :: !Span
+  , exprKind :: ExprKind
+  }
+  deriving (Show)
+
+data ExprKind
   = EText Text
   | EInt Int
   | EBool Bool

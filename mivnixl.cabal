@@ -10,7 +10,8 @@ common warnings
 library
     import:           warnings
     hs-source-dirs:   src
-    exposed-modules:  Mivnixl.Syntax.Expr
+    exposed-modules:  Mivnixl.Syntax.Source
+                      Mivnixl.Syntax.Expr
                       Mivnixl.Syntax.Parser
                       Mivnixl.Eval.Value
                       Mivnixl.Eval.Eval

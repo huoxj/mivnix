@@ -1,0 +1,14 @@
+# cycle.mnx -- `a` wants `b`, `b` wants `c`, `c` wants `a`.
+# Expected: mivnixl reports the whole loop, with line numbers.
+
+let
+  a = b;
+  b = c;
+  c = a;
+in
+{
+  bufferline = {
+    repo = "akinsho/bufferline.nvim",
+    event = a,
+  },
+}

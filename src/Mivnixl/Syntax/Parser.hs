@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 -- | Lexer + parser in one go (parsec does both). Plumbing: you do not need
--- to read this file. It turns source text into 'Expr'.
+-- to read this file. It turns source text into 'Expr', with spans filled in.
 module Mivnixl.Syntax.Parser
   ( parseConfig
   ) where
@@ -14,6 +14,7 @@ import Text.Parsec
 import Text.Parsec.Text (Parser)
 
 import Mivnixl.Syntax.Expr
+import Mivnixl.Syntax.Source
 
 parseConfig :: FilePath -> Text -> Either ParseError Expr
 parseConfig name = parse (ws *> pExpr <* eof) name
@@ -30,6 +31,9 @@ tok p = p <* ws
 
 symbol :: Text -> Parser ()
 symbol s = tok (void (string (T.unpack s)))
+
+sepTok :: Parser ()
+sepTok = tok (void (oneOf ";,"))
 
 reserved :: [Text]
 reserved = ["let", "in", "fn", "true", "false", "import", "record", "class", "instance", "deriving"]
@@ -48,20 +52,31 @@ varName = tok $ try $ do
   n <- ident
   if n `elem` reserved then fail ("reserved word: " ++ T.unpack n) else pure n
 
+keyword :: Text -> Parser ()
+keyword k = tok $ void $ try $ string (T.unpack k) *> notFollowedBy (satisfy identChar)
+
+-- | Wrap whatever this production returns with the span it occupied.
+at :: Parser ExprKind -> Parser Expr
+at p = do
+  s <- getPosition
+  k <- p
+  en <- getPosition
+  pure (Expr (Span (fromSourcePos s) (fromSourcePos en)) k)
+
+mk :: Span -> ExprKind -> Expr
+mk = Expr
+
 -- ------------------------------------------------------------------- grammar
 
 pExpr :: Parser Expr
 pExpr = pLet <|> pMerge
 
 pLet :: Parser Expr
-pLet = do
+pLet = at $ do
   try (keyword "let")
   bs <- pBind `sepEndBy1` sepTok
   keyword "in"
   ELet bs <$> pExpr
-
-sepTok :: Parser ()
-sepTok = tok (void (oneOf ";,"))
 
 pBind :: Parser (Text, Expr)
 pBind = do
@@ -70,21 +85,39 @@ pBind = do
   (n,) <$> pExpr
 
 pMerge :: Parser Expr
-pMerge = chainl1 pApp pOp
+pMerge = pApp >>= go
   where
+    go l =
+      ( do
+          op <- pOp
+          r <- pApp
+          go (mk (spanJoin (exprSpan l) (exprSpan r)) (op l r))
+      )
+        <|> pure l
     -- //? must be tried before //
     pOp = (EMerge True <$ try (symbol "//?")) <|> (EMerge False <$ symbol "//")
 
 pApp :: Parser Expr
-pApp = do
-  f <- pAtom
-  as <- many pAtom
-  pure (foldl EApp f as)
+pApp = pAtom >>= go
+  where
+    go fn =
+      ( do
+          a <- pAtom
+          go (mk (spanJoin (exprSpan fn) (exprSpan a)) (EApp fn a))
+      )
+        <|> pure fn
 
 pAtom :: Parser Expr
-pAtom = pRecord <|> pList <|> pParen <|> pText <|> pInt <|> pBool <|> pFn <|> (EVar <$> varName)
+pAtom = pParen <|> at (pRecord <|> pList <|> pText <|> pInt <|> pBool <|> pFn <|> (EVar <$> varName))
 
-pRecord :: Parser Expr
+pParen :: Parser Expr
+pParen = do
+  symbol "("
+  e <- pExpr
+  symbol ")"
+  pure e
+
+pRecord :: Parser ExprKind
 pRecord = do
   symbol "{"
   fs <- pField `sepEndBy` sepTok
@@ -100,29 +133,22 @@ pRecord = do
 pFieldName :: Parser Text
 pFieldName = pStringLit <|> ident
 
-pList :: Parser Expr
+pList :: Parser ExprKind
 pList = do
   symbol "["
   es <- pExpr `sepEndBy` tok (void (char ','))
   symbol "]"
   pure (EList es)
 
-pParen :: Parser Expr
-pParen = do
-  symbol "("
-  e <- pExpr
-  symbol ")"
-  pure e
-
-pBool :: Parser Expr
+pBool :: Parser ExprKind
 pBool = (EBool True <$ keyword "true") <|> (EBool False <$ keyword "false")
 
-pInt :: Parser Expr
+pInt :: Parser ExprKind
 pInt = tok $ do
   ds <- many1 (satisfy isDigit)
   pure (EInt (read ds))
 
-pText :: Parser Expr
+pText :: Parser ExprKind
 pText = EText <$> pStringLit
 
 pStringLit :: Parser Text
@@ -142,7 +168,7 @@ pStringLit = tok $ do
         '0' -> '\0'
         _ -> c
 
-pFn :: Parser Expr
+pFn :: Parser ExprKind
 pFn = do
   keyword "fn"
   symbol "("
@@ -150,6 +176,3 @@ pFn = do
   symbol ")"
   symbol "=>"
   EFn x <$> pExpr
-
-keyword :: Text -> Parser ()
-keyword k = tok $ void $ try $ string (T.unpack k) *> notFollowedBy (satisfy identChar)
