@@ -1,0 +1,21 @@
+# merge.mnx -- segment 4 sample.
+# `//?` is "patch a default": fields only on one side survive, conflicts take
+# the right side.
+
+let
+  pluginBase = {
+    event = "VeryLazy",
+    opts = {
+      close_if_last_window = true,
+      window = { width = 30 },
+    },
+  };
+in
+{
+  neo-tree = pluginBase //? {
+    repo = "nvim-neo-tree/neo-tree.nvim",
+    opts = {
+      window = { width = 40 },
+    },
+  },
+}

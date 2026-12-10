@@ -19,6 +19,7 @@ import qualified Data.Map.Strict as M
 import Data.Text (Text)
 import qualified Data.Text as T
 
+import Mivnixl.Eval.Merge
 import Mivnixl.Eval.Value
 import Mivnixl.Syntax.Expr
 import Mivnixl.Syntax.Source
@@ -151,7 +152,11 @@ eval env (Expr sp kind) = case kind of
   -- Not yet: these are segments 4 and 7.
   EFn _ _ -> notYet "functions"
   EApp _ _ -> notYet "function application"
-  EMerge _ _ _ -> notYet "merge (//)"
+  EMerge rightBiased l r -> do
+    lv <- eval env l
+    rv <- eval env r
+    let site = MergeSite (exprSpan l) (exprSpan r)
+    either failEval pure (mergeValues rightBiased site [] lv rv)
 
 notYet :: Text -> Eval a
 notYet w = failEval ("not implemented yet: " <> w <> " (coming in a later segment)")

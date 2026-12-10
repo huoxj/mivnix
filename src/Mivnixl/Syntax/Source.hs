@@ -8,6 +8,7 @@ module Mivnixl.Syntax.Source
   , lineOf
   , spanJoin
   , atSpan
+  , describeSpan
   ) where
 
 import Data.Text (Text)
@@ -31,8 +32,11 @@ spanJoin a b = Span (spanStart a) (spanEnd b)
 
 -- | Prefix a message with a position: @line 4, column 13: ...@
 atSpan :: Span -> Text -> Text
-atSpan sp msg =
-  "line " <> tshow (lcLine (spanStart sp)) <> ", column " <> tshow (lcCol (spanStart sp)) <> ": " <> msg
+atSpan sp msg = describeSpan sp <> ": " <> msg
+
+-- | @line 4, column 13@
+describeSpan :: Span -> Text
+describeSpan sp = "line " <> tshow (lcLine (spanStart sp)) <> ", column " <> tshow (lcCol (spanStart sp))
 
 tshow :: Int -> Text
 tshow = T.pack . show

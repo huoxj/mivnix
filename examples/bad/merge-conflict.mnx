@@ -1,0 +1,7 @@
+# merge-conflict.mnx -- the same field, two different values, with `//`.
+# Expected: a conflict error naming the field path and both sides.
+
+{
+  bufferline = { repo = "akinsho/bufferline.nvim", event = "VeryLazy" }
+    // { event = "InsertEnter" },
+}

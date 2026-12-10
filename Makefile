@@ -15,9 +15,21 @@ gen: build
 load: gen
 	tests/nvim/run.sh generated/plugins.lua
 
-check: load
+examples: build
+	@set -e; for f in examples/*.mnx; do \
+	  cabal run -v0 mivnixl -- build $$f --out /tmp/mivnixl-example.lua >/dev/null \
+	    || { echo "FAILED: $$f"; exit 1; }; \
+	done
+	@set -e; for f in examples/bad/*.mnx; do \
+	  if cabal run -v0 mivnixl -- check $$f >/dev/null 2>&1; then \
+	    echo "SHOULD HAVE FAILED: $$f"; exit 1; \
+	  fi; \
+	done
+	@echo "examples ok"
+
+check: examples load
 
 clean:
 	rm -rf dist-newstyle generated
 
-.PHONY: build gen load check clean
+.PHONY: build gen load check examples clean
