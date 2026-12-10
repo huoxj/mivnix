@@ -108,10 +108,10 @@ force t = do
 -- > error: circular reference
 -- >   a (line 3) -> b (line 4) -> c (line 5) -> a
 cycleError :: Thunk -> Eval Value
-cycleError _t = todo "cycleError: dig the loop out of the stack"
-
-todo :: Text -> Eval a
-todo w = failEval ("TODO (you): " <> w)
+cycleError _t = do
+  st <- gets stack
+  let ring = _t : reverse (takeWhile (\t -> thunkId t /= thunkId _t) st)
+  failEval (renderCycle ring)
 
 renderCycle :: [Thunk] -> Text
 renderCycle ring =
