@@ -93,21 +93,6 @@ force t = do
 -- | We hit a thunk that is already being forced. The stack holds everyone who
 -- is currently waiting, innermost first, so the loop is that stack from the top
 -- down to this thunk.
---
--- ---------------------------------------------------------------------- TODO
--- Write the two lines that dig the loop out of the stack and report it.
---
---   * 't' is the thunk we just met again; it is still on the stack.
---   * 'gets stack' gives you @[innermost, ..., outermost]@, so the loop
---     members are the ones *above* 't' in that list (they were pushed after
---     it), plus 't' itself at both ends.
---   * 'renderCycle' (below) takes the list of thunks in loop order and
---     formats it; it wants the loop to start at 't'.
---
--- Expect:
---
--- > error: circular reference
--- >   a (line 3) -> b (line 4) -> c (line 5) -> a
 cycleError :: Thunk -> Eval Value
 cycleError _t = do
   st <- gets stack

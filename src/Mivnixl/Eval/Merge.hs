@@ -43,7 +43,21 @@ data MergeSite = MergeSite
 -- fields that only the right side has. Our lowerer sorts anyway, but a stable
 -- merge makes the error messages and diffs readable.
 mergeValues :: Bool -> MergeSite -> [Text] -> Value -> Value -> Either Text Value
-mergeValues _ _ path _ _ = Left ("TODO (you): mergeValues at " <> fieldPath path)
+mergeValues rb site path lvalue rvalue = case (lvalue, rvalue) of
+  (VRecord lfs, VRecord rfs) -> let 
+    base = traverse walk lfs where
+      walk (k, lv) = case lookup k rfs of
+        Just rv -> case mergeValues rb site (path ++ [k]) lv rv of
+          Left err -> Left err
+          Right v -> Right (k, v)
+        Nothing -> Right (k, lv)
+    extra = filter (\(k, _) -> lookup k lfs == Nothing) rfs
+    in case base of
+      Right goodbase -> Right $ VRecord $ goodbase ++ extra
+      Left err -> Left err
+  (_, _) -> if rb || lvalue == rvalue then Right rvalue
+    else Left (mergeConflict site path lvalue rvalue)
+
 
 -- | @merge conflict at opts.window.width@, with both sides and where they came
 -- from. Values are rendered short on purpose: this is an error message.
