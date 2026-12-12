@@ -21,7 +21,7 @@ examples: build
 	    || { echo "FAILED: $$f"; exit 1; }; \
 	done
 	@set -e; for f in examples/bad/*.mnx; do \
-	  if cabal run -v0 mivnixl -- check $$f >/dev/null 2>&1; then \
+	  if cabal run -v0 mivnixl -- build $$f --out /tmp/mivnixl-bad.lua >/dev/null 2>&1; then \
 	    echo "SHOULD HAVE FAILED: $$f"; exit 1; \
 	  fi; \
 	done

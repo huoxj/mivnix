@@ -1,0 +1,2 @@
+# `repo` is declared Text, but the literal gives it an Int.
+{ bufferline = { repo = 42 } } : { bufferline : { repo : Text } }

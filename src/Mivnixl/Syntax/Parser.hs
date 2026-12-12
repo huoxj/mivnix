@@ -15,6 +15,7 @@ import Text.Parsec.Text (Parser)
 
 import Mivnixl.Syntax.Expr
 import Mivnixl.Syntax.Source
+import Mivnixl.Type.Rep
 
 parseConfig :: FilePath -> Text -> Either ParseError Expr
 parseConfig name = parse (ws *> pExpr <* eof) name
@@ -36,7 +37,7 @@ sepTok :: Parser ()
 sepTok = tok (void (oneOf ";,"))
 
 reserved :: [Text]
-reserved = ["let", "in", "fn", "true", "false", "import", "record", "class", "instance", "deriving"]
+reserved = ["let", "in", "fn", "rec", "true", "false", "import", "record", "class", "instance", "deriving"]
 
 identChar :: Char -> Bool
 identChar c = isAlphaNum c || c == '_' || c == '\'' || c == '-'
@@ -69,7 +70,18 @@ mk = Expr
 -- ------------------------------------------------------------------- grammar
 
 pExpr :: Parser Expr
-pExpr = pLet <|> pMerge
+pExpr = pLet <|> pAnnot
+
+-- | @e : T@. Loose, so it can wrap a whole expression: @{ a = 1 : Int }@.
+pAnnot :: Parser Expr
+pAnnot = do
+  e <- pMerge
+  mt <- optionMaybe (symbol ":" *> pType)
+  case mt of
+    Nothing -> pure e
+    Just t -> do
+      en <- getPosition
+      pure (Expr (Span (spanStart (exprSpan e)) (fromSourcePos en)) (EAnn e t))
 
 pLet :: Parser Expr
 pLet = at $ do
@@ -78,11 +90,12 @@ pLet = at $ do
   keyword "in"
   ELet bs <$> pExpr
 
-pBind :: Parser (Text, Expr)
+pBind :: Parser (Text, Maybe Type, Expr)
 pBind = do
   n <- varName
+  mt <- optionMaybe (symbol ":" *> pType)
   symbol "="
-  (n,) <$> pExpr
+  (n, mt,) <$> pExpr
 
 pMerge :: Parser Expr
 pMerge = pApp >>= go
@@ -119,10 +132,11 @@ pParen = do
 
 pRecord :: Parser ExprKind
 pRecord = do
+  rec <- optionMaybe (keyword "rec")
   symbol "{"
   fs <- pField `sepEndBy` sepTok
   symbol "}"
-  pure (ERecord fs)
+  pure (ERecord (maybe False (const True) rec) fs)
   where
     pField = do
       n <- pFieldName
@@ -176,3 +190,33 @@ pFn = do
   symbol ")"
   symbol "=>"
   EFn x <$> pExpr
+
+-- ---------------------------------------------------------------- type syntax
+
+pType :: Parser Type
+pType = do
+  a <- pTypeAtom
+  marr <- optionMaybe (symbol "->" *> pType) -- right associative
+  pure (maybe a (TFun a) marr)
+
+pTypeAtom :: Parser Type
+pTypeAtom =
+  (TCon "Int" [] <$ keyword "Int")
+    <|> (TCon "Text" [] <$ keyword "Text")
+    <|> (TCon "Bool" [] <$ keyword "Bool")
+    <|> (TCon "Action" [] <$ keyword "Action")
+    <|> (tList <$> (keyword "List" *> pTypeAtom))
+    <|> pRecordType
+    <|> (symbol "(" *> pType <* symbol ")")
+
+pRecordType :: Parser Type
+pRecordType = do
+  symbol "{"
+  fs <- pTypeField `sepEndBy` sepTok
+  symbol "}"
+  pure (TRec fs)
+  where
+    pTypeField = do
+      n <- pFieldName
+      symbol ":"
+      (n,) <$> pType

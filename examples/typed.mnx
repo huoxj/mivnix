@@ -1,0 +1,24 @@
+# typed.mnx -- segment 5 sample: annotations are the entry point.
+# Everything reachable from an annotation gets type checked.
+#
+# Records are NOT recursive by default (that is what `rec { }` is for), so
+# `width = width` reads the outer binding, which is what you expect.
+
+let
+  pluginName : Text = "bufferline";
+  width : Int = 30;
+  windowOpts : { width : Int, close : Bool } = {
+    width = width,
+    close = true,
+  };
+  # Type checked, never called: the evaluator cannot apply functions yet
+  # (that is segment 7), and an unused binding is never forced.
+  shrink : Int -> Int = fn(n) => n;
+in
+{
+  bufferline = {
+    repo = "akinsho/bufferline.nvim",
+    event = pluginName,
+    opts = windowOpts,
+  },
+}

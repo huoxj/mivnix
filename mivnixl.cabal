@@ -16,6 +16,9 @@ library
                       Mivnixl.Eval.Value
                       Mivnixl.Eval.Eval
                       Mivnixl.Eval.Merge
+                      Mivnixl.Type.Rep
+                      Mivnixl.Type.Unify
+                      Mivnixl.Type.Infer
                       Mivnixl.Lower
                       Mivnixl.Driver
     build-depends:    base >=4.14 && <5

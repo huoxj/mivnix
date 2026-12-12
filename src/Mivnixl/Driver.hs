@@ -1,6 +1,9 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 -- | Glue: file in, Lua file out. Plumbing.
+--
+-- @check@ is static: parse + type check. @build@ additionally evaluates and
+-- lowers, so runtime problems (cycles) only show up there.
 module Mivnixl.Driver
   ( checkFile
   , buildFile
@@ -13,29 +16,32 @@ import System.FilePath (takeDirectory)
 import Text.Parsec (ParseError, errorPos, sourceColumn, sourceLine)
 
 import Mivnixl.Eval.Eval (evalTop)
-import Mivnixl.Eval.Value (Value)
 import Mivnixl.Lower (lowerConfig)
+import Mivnixl.Syntax.Expr (Expr)
 import Mivnixl.Syntax.Parser (parseConfig)
+import Mivnixl.Type.Infer (checkProgram)
 
-load :: FilePath -> IO (Either T.Text Value)
-load path = do
+loadAst :: FilePath -> IO (Either T.Text Expr)
+loadAst path = do
   src <- TIO.readFile path
   pure $ case parseConfig path src of
     Left err -> Left (renderParseError src err)
-    Right ast -> evalTop ast
+    Right ast -> ast <$ checkProgram ast
 
 checkFile :: FilePath -> IO (Either T.Text ())
-checkFile p = fmap (either Left (const (Right ()))) (load p)
+checkFile p = fmap (either Left (const (Right ()))) (loadAst p)
 
 buildFile :: FilePath -> FilePath -> IO (Either T.Text ())
 buildFile src out = do
-  r <- load src
+  r <- loadAst src
   case r of
     Left e -> pure (Left e)
-    Right v -> do
-      createDirectoryIfMissing True (takeDirectory out)
-      TIO.writeFile out (lowerConfig v)
-      pure (Right ())
+    Right ast -> case evalTop ast of
+      Left e -> pure (Left e)
+      Right v -> do
+        createDirectoryIfMissing True (takeDirectory out)
+        TIO.writeFile out (lowerConfig v)
+        pure (Right ())
 
 -- | @path:line:col: message@ plus the offending line and a caret.
 renderParseError :: T.Text -> ParseError -> T.Text

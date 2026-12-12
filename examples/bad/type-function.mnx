@@ -1,0 +1,2 @@
+# The body has type Int, but the annotation promises Text.
+let shrink : Int -> Text = fn(n) => n; in { }

@@ -1,3 +1,5 @@
+{-# LANGUAGE OverloadedStrings #-}
+
 -- | The syntax tree. Every node carries where it came from.
 module Mivnixl.Syntax.Expr
   ( Expr (..)
@@ -7,6 +9,7 @@ module Mivnixl.Syntax.Expr
 import Data.Text (Text)
 
 import Mivnixl.Syntax.Source (Span)
+import Mivnixl.Type.Rep (Type)
 
 data Expr = Expr
   { exprSpan :: !Span
@@ -19,11 +22,15 @@ data ExprKind
   | EInt Int
   | EBool Bool
   | EList [Expr]
-  | ERecord [(Text, Expr)]
+  -- | @{ ... }@ is not recursive; @rec { ... }@ lets fields see each other.
+  | ERecord Bool [(Text, Expr)]
+  -- | @let x : T = e; ... in body@ -- the annotation is optional.
+  | ELet [(Text, Maybe Type, Expr)] Expr
   | EVar Text
-  | ELet [(Text, Expr)] Expr
   | EFn Text Expr
   | EApp Expr Expr
   -- | 'True' is @//?@ (right side wins), 'False' is @//@ (conflict is an error).
   | EMerge Bool Expr Expr
+  -- | @e : T@
+  | EAnn Expr Type
   deriving (Show)

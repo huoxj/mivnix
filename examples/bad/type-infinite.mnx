@@ -1,0 +1,3 @@
+# `x x` forces x to be both a function and its own argument: no finite type.
+# This is the example that makes the occurs check live or die.
+let f = fn(x) => x x; in f

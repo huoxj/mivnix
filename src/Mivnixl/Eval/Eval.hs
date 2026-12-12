@@ -60,6 +60,18 @@ freshId = state (\s -> (nextId s, s {nextId = nextId s + 1}))
 -- | Allocate a thunk for each binding, then tie the knot: every thunk's
 -- environment is @env'@, which contains all of them. This is exactly what
 -- makes @let@ recursive, and it is free because Haskell is lazy itself.
+-- | Thunks whose environment is @outer@: lazy, but they cannot see each other.
+bindIn :: Env -> [(Text, Expr)] -> Eval Env
+bindIn outer binds = do
+  ids <- traverse (const freshId) binds
+  pure
+    ( M.union
+        (M.fromList [(nm, Thunk i nm (exprSpan e) outer e) | ((nm, e), i) <- zip binds ids])
+        outer
+    )
+
+-- | Thunks whose environment is the environment they are being added to: they
+-- can see each other, and themselves. This is what @rec@ buys.
 bindRec :: Env -> [(Text, Expr)] -> Eval Env
 bindRec outer binds = do
   ids <- traverse (const freshId) binds
@@ -122,17 +134,19 @@ eval env (Expr sp kind) = case kind of
   -- lists; upgrade when that bites.
   EList es -> VList <$> traverse (eval env) es
 
+  EAnn e _ -> eval env e
+
   -- A record's fields can see each other, in any order: the fields are bound
   -- as thunks first, then demanded one by one.
-  ERecord fields -> do
-    env' <- bindRec env fields
+  ERecord rec fields -> do
+    env' <- (if rec then bindRec else bindIn) env fields
     VRecord <$> traverse (\(nm, _) -> (nm,) <$> force (env' M.! nm)) fields
 
   EVar nm -> case M.lookup nm env of
     Nothing -> failEval (atSpan sp ("variable not in scope: " <> nm))
     Just t -> force t
 
-  ELet binds body -> bindRec env binds >>= \env' -> eval env' body
+  ELet binds body -> bindRec env [(n, e) | (n, _, e) <- binds] >>= \env' -> eval env' body
 
   -- Not yet: these are segments 4 and 7.
   EFn _ _ -> notYet "functions"
