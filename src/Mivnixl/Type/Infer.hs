@@ -70,15 +70,12 @@ infer env (Expr sp kind) = case kind of
     b <- infer (M.insert param a env) body
     pure (TFun a b)
 
-  -- ------------------------------------------------------------------ TODO 1
-  -- Applying a function. Three steps, and the third one is the new idea:
-  --
-  --   * the function has some type @tf@
-  --   * the argument has some type @ta@
-  --   * @tf@ must be @ta -> result@ for a fresh @result@
-  --
-  -- 'freshVar', 'unifyAt' and 'sp' are all you need.
-  EApp _ _ -> todo "infer: EApp"
+  EApp fn args -> do
+    tf <- infer env fn
+    ta <- infer env args
+    r <- freshVar
+    unifyAt sp tf (TFun ta r)
+    pure r
 
   -- shortcut: merge stays untyped until schema types exist (segment 6), so it
   -- can be applied to anything and produces something unknown.

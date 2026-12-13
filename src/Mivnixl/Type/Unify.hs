@@ -64,7 +64,7 @@ shallow (TVar i) = do
   r <- findVar i
   bs <- gets bounds
   case IM.lookup r bs of
-    Just t -> shallow t
+    Just t -> pure t
     Nothing -> pure (TVar r)
 shallow t = pure t
 
@@ -83,28 +83,27 @@ resolveType t = do
 -- infinite: @a = a -> b@ has no finite solution.
 occursBind :: Int -> Type -> TC ()
 occursBind i t = do
-  bad <- occursIn i t
+  r <- findVar i
+  bad <- occursIn r t
   if bad
     then
-      failTC ("infinite type: " <> renderType (TVar i) <> " occurs in " <> renderType t)
-    else modify' (\s -> s {bounds = IM.insert i t (bounds s)})
+      failTC ("infinite type: " <> renderType (TVar r) <> " occurs in " <> renderType t)
+    else modify' (\s -> s {bounds = IM.insert r t (bounds s)})
 
--- ---------------------------------------------------------------------- TODO
--- Does variable @i@ appear anywhere inside @t@?
---
--- Mind the difference between the two tables: a variable may be linked to
--- another variable ('parents') or already resolved to a real type ('bounds').
--- 'shallow' handles both for you, so walk with it.
---
--- While this returns 'False', `let f = fn(x) => x x` is silently accepted
--- and the type graph becomes cyclic. That silence is exactly the bug the
--- occurs check exists to prevent.
---
--- Expected once it works:
+-- | Does variable @i@ appear anywhere inside @t@?
 -- > let f = fn(x) => x x; in f
 -- > error: ... infinite type: a occurs in a -> b
 occursIn :: Int -> Type -> TC Bool
-occursIn _ _ = pure False
+occursIn i t = do
+  t' <- shallow t
+  case t' of
+    TVar j -> pure (i == j)
+    TCon _ xs -> anyOccursIn xs
+    TFun a r -> anyOccursIn [a, r]
+    TRec fs -> anyOccursIn (fmap snd fs)
+  where
+    anyOccursIn :: [Type] -> TC Bool
+    anyOccursIn xs = fmap or (mapM (occursIn i) xs)
 
 -- -------------------------------------------------------------------- unify
 
@@ -113,7 +112,9 @@ unify a b = do
   a' <- shallow a
   b' <- shallow b
   case (a', b') of
-    (TVar i, TVar j) | i == j -> pure ()
+    (TVar i, TVar j)
+      | i == j -> pure ()
+      | otherwise -> modify' (\s -> s {parents = IM.insert i j (parents s)})
     (TVar i, _) -> occursBind i b'
     (_, TVar j) -> occursBind j a'
     (TCon n xs, TCon m ys)
