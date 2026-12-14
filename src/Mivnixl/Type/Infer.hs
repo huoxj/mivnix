@@ -150,5 +150,5 @@ plural _ = "s"
 commas :: [Text] -> Text
 commas = foldr1 (\a b -> a <> ", " <> b)
 
-todo :: Text -> TC a
-todo w = failTC ("TODO (you): " <> w)
+
+

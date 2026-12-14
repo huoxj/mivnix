@@ -27,6 +27,8 @@ import Mivnixl.Type.Rep
 data TCState = TCState
   { nextVar :: !Int
   , parents :: IM.IntMap Int
+  -- | Invariant: never maps to a bare 'TVar'. Variable-to-variable links live
+  -- in 'parents'. Keeping that true is what makes 'shallow' a single step.
   , bounds :: IM.IntMap Type
   }
 
@@ -82,13 +84,15 @@ resolveType t = do
 -- | Bind a variable to a type, but only if that would not make the type
 -- infinite: @a = a -> b@ has no finite solution.
 occursBind :: Int -> Type -> TC ()
-occursBind i t = do
-  r <- findVar i
-  bad <- occursIn r t
-  if bad
-    then
-      failTC ("infinite type: " <> renderType (TVar r) <> " occurs in " <> renderType t)
-    else modify' (\s -> s {bounds = IM.insert r t (bounds s)})
+occursBind i t = case t of
+  -- Would break the 'bounds' invariant: aliases belong in 'parents'.
+  TVar _ -> failTC "internal error: tried to bind a variable to a variable"
+  _ -> do
+    r <- findVar i
+    bad <- occursIn r t
+    if bad
+      then failTC ("infinite type: " <> renderType (TVar r) <> " occurs in " <> renderType t)
+      else modify' (\s -> s {bounds = IM.insert r t (bounds s)})
 
 -- | Does variable @i@ appear anywhere inside @t@?
 -- > let f = fn(x) => x x; in f
